@@ -80,7 +80,7 @@
   // ---- the films
   (function () {
     var box = $("#media .lab"); if (!box) return; var v = $("video", box), bs = box.querySelectorAll(".pick"), me = { stop: function () { v.pause(); } };
-    bs.forEach(function (b, i) { b.addEventListener("click", function () { v.poster = up + "media/film" + i + ".webp"; v.src = up + "media/film" + i + ".mp4"; v.setAttribute("aria-label", b.textContent); bs.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); v.play().catch(function () {}); }); });
+    bs.forEach(function (b) { b.addEventListener("click", function () { var n = up + "media/film-" + b.dataset.film; v.poster = n + ".webp"; v.src = n + ".mp4"; v.setAttribute("aria-label", b.textContent); bs.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); v.play().catch(function () {}); }); });
     v.addEventListener("play", function () { quiet(me); }); if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { if (!e[0].isIntersecting) v.pause(); }).observe(v);
   })();
 
