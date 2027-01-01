@@ -16,7 +16,7 @@ window.LINK = (function () {
     var ws, ping, dead = false, live = false, tries = 0, K, seen = {}, me = Date.now(), id = b64(crypto.getRandomValues(new Uint8Array(6))), again;
     async function start() {
       K = K || await keys(raw); if (dead) return;
-      ws = new WebSocket(RELAYS[relay], "mqtt"); ws.binaryType = "arraybuffer"; var buf = new Uint8Array(0), slow = setTimeout(function () { ws.close(); }, 9000);
+      ws = new WebSocket(RELAYS[relay], "mqtt"); ws.binaryType = "arraybuffer"; var buf = new Uint8Array(0), slow = setTimeout(function () { ws.close(); }, 6000);
       ws.onopen = function () { ws.send(packet(0x10, [0, 4, 77, 81, 84, 84, 4, 2, 0, 50].concat(str("hg" + b64(crypto.getRandomValues(new Uint8Array(12))))))); };
       ws.onmessage = function (e) {
         var u = new Uint8Array(e.data), j = new Uint8Array(buf.length + u.length); j.set(buf); j.set(u, buf.length); buf = j;

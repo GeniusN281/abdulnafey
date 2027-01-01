@@ -3,7 +3,7 @@ window.STAGE = function (root, W, calm, start) {
   "use strict";
   var q = function (s) { return root.querySelector(s); }, all = function (s) { return Array.prototype.slice.call(root.querySelectorAll(s)); };
   var G = JSON.parse(q(".geo").textContent), cam = q(".cam"), box = q(".frame"), cv = q(".fx"), cx = cv.getContext("2d"), side = q(".side"), mark = q(".mark");
-  var s = HOME.fresh(), open = false, show = HOME.remote(q(".rm"), W, tap), link = null, phones = {}, timer = null, order = ["oven", "pipe", "tv", "heat", "load", "done", "study"], turn = 0, near = true, back = null, seen = true, told = false, cool = null, wide = matchMedia("(min-width: 62rem)");
+  var s = HOME.fresh(), open = false, show = HOME.remote(q(".rm"), W, tap), link = null, lines = [], phones = {}, timer = null, order = ["oven", "pipe", "tv", "heat", "load", "done", "study"], turn = 0, near = true, back = null, seen = true, told = false, cool = null, wide = matchMedia("(min-width: 62rem)");
   // a tap is always seen: one that solves nothing shows the whole house for a moment, a solved alert is looked at and then left
   function tap(a) { var was = s.ev; if (!was) s.said = null; if (!HOME.act(s, a)) return; clearTimeout(back); near = !!was && !s.ev; back = setTimeout(function () { near = !!s.ev; look(); }, 3600); after(); }
   function after() {
@@ -72,21 +72,24 @@ window.STAGE = function (root, W, calm, start) {
 
   function setOpen(v, quiet) {
     open = v; root.classList.toggle("open", v); q(".openit").hidden = v; q(".shut").hidden = !v; side.inert = !v; all(".hit").forEach(function (b) { b.tabIndex = v ? 0 : -1; });
-    if (v) { near = true; plan(quiet ? 2500 : 6000); if (!quiet) q(".shut").focus({ preventScroll: true }); pair(); } else { clearTimeout(timer); clearTimeout(back); s = HOME.fresh(); turn = 0; if (slip) slip.remove(); if (link) { link.send({ bye: 1 }); var gone = link; link = null; setTimeout(function () { gone.close(); }, 500); phones = {}; q(".qr").hidden = true; } if (!quiet) q(".openit").focus({ preventScroll: true }); }
+    if (v) { near = true; plan(quiet ? 2500 : 6000); if (!quiet) q(".shut").focus({ preventScroll: true }); pair(); } else { clearTimeout(timer); clearTimeout(back); s = HOME.fresh(); turn = 0; if (slip) slip.remove(); if (link) link.send({ bye: 1 }); var gone = lines; lines = []; link = null; setTimeout(function () { gone.forEach(function (l) { l.close(); }); }, 500); phones = {}; q(".qr").hidden = true; if (!quiet) q(".openit").focus({ preventScroll: true }); }
     paint();
   }
-  // the QR code: made here, new for every opening
+  // the QR code: made here, new for every opening. The second relay joins when the first has not answered within a moment; the one that answers first is kept
   function pair() {
     var card = q(".qr"); if (!wide.matches || !window.LINK || !window.crypto || !crypto.subtle || !window.WebSocket) return;
-    var raw = crypto.getRandomValues(new Uint8Array(16)), relay = 0;
-    function dial() {
-      link = LINK.open(relay, raw, "s", {
-        up: function () { var u = new URL(card.dataset.phone, location.href).href + "#" + W.code + relay + LINK.b64(raw), c = qrcode(0, "M"); c.addData(u); c.make(); draw(q(".qr canvas"), c); q(".qr a").href = u; card.classList.remove("chip"); card.hidden = false; },
-        msg: function (m, id) { if (!m) return; if (m.hi) { phones[id] = 1; root.classList.add("held"); link.send({ s: s }); } else if (m.bye) { delete phones[id]; if (!Object.keys(phones).length) root.classList.remove("held"); } else if (m.a) tap(m.a); },
-        down: function () {}, fail: function () { if (++relay < LINK.relays) dial(); else card.hidden = true; }
-      });
+    var raw = crypto.getRandomValues(new Uint8Array(16)), mine = lines = [];
+    function dial(relay) {
+      var line = LINK.open(relay, raw, "s", {
+        up: function () {
+          if (link === line) return; if (link || lines !== mine) return line.close(); link = line; mine.forEach(function (l) { if (l !== line) l.close(); });
+          var u = new URL(card.dataset.phone, location.href).href + "#" + W.code + relay + LINK.b64(raw), c = qrcode(0, "M"); c.addData(u); c.make(); card.classList.remove("chip"); card.hidden = false; draw(q(".qr canvas"), c); q(".qr a").href = u;
+        },
+        msg: function (m, id) { if (!m || link !== line) return; if (m.hi) { phones[id] = 1; root.classList.add("held"); link.send({ s: s }); } else if (m.bye) { delete phones[id]; if (!Object.keys(phones).length) root.classList.remove("held"); } else if (m.a) tap(m.a); },
+        down: function () {}, fail: function () { if (link !== line) return; link = null; phones = {}; root.classList.remove("held"); card.hidden = true; dial((relay + 1) % LINK.relays); }
+      }); mine.push(line);
     }
-    root.classList.remove("held"); dial();
+    root.classList.remove("held"); dial(0); for (let i = 1; i < LINK.relays; i++) setTimeout(function () { if (!link && lines === mine) dial(i); }, 1300 * i);
   }
   function draw(c, code) { var n = code.getModuleCount(), m = 4, z = Math.max(4, Math.round(c.clientWidth * Math.max(2, devicePixelRatio || 1) / (n + 2 * m))); c.width = c.height = (n + 2 * m) * z; var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#0b2129"; for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (code.isDark(i, j)) g.fillRect((j + m) * z, (i + m) * z, z, z); }
 
