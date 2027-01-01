@@ -30,18 +30,18 @@ window.HOME = (function () {
   // Builds the remote into `box`; send(action) is called for every tap. Returns the function that shows a state.
   function remote(box, W, send) {
     box.textContent = "";
-    var note = el("div", "note"), dot = el("i", "dot"), h = el("h3"), p = el("p"), btns = el("div", "btns"); note.setAttribute("role", "status"); note.append(dot, h, p, btns);
+    var note = el("div", "note"), dot = el("i", "dot"), h = el("h3"), p = el("p"), btns = el("div", "btns"); note.setAttribute("role", "status"); note.tabIndex = -1; note.append(dot, h, p, btns);
     var grid = el("div", "tiles"), tiles = W.rooms.map(function (n, i) { var b = el("button", "tile"); b.type = "button"; b.append(el("i", "bulb"), el("span", "", n)); b.setAttribute("aria-label", n + ", " + W.lamp); b.onclick = function () { send({ k: "lamp", r: i }); }; grid.append(b); return b; });
     var all = el("button", "all"); all.type = "button"; all.onclick = function () { send({ k: "all" }); };
     var list = el("ul", "things");
     function thing(name) { var li = el("li"), a = el("div"), st = el("span", "st"), c = el("div", "ctl"); a.append(el("b", "", name), st); li.append(a, c); list.append(li); return { li: li, st: st, c: c, key: null }; }
     var T = { oven: thing(W.oven), tv: thing(W.tv), ac: thing(W.ac), wash: thing(W.wash), water: thing(W.water) };
-    function put(t, state, hot, key, make) { t.st.textContent = state; t.li.classList.toggle("hot", !!hot); if (t.key !== key) { t.key = key; t.c.textContent = ""; make().forEach(function (x) { t.c.append(x); }); } }
+    function put(t, state, hot, key, make) { t.st.textContent = state; t.li.classList.toggle("hot", !!hot); if (t.key !== key) { var mine = t.c.contains(document.activeElement); t.key = key; t.c.textContent = ""; make().forEach(function (x) { t.c.append(x); }); if (mine) (t.c.querySelector("button") || note).focus({ preventScroll: true }); } }
     function b(text, a, cls) { var x = el("button", "btn-s " + (cls || ""), text); x.type = "button"; x.onclick = function () { send(a); }; return x; }
     box.append(note, el("h4", "", W.lamps), grid, all, el("h4", "", W.things), list);
     var shown = "";
     return function (s) {
-      var key = s.ev ? "e" + s.ev : s.said ? "s" + s.said : "calm";
+      var had = btns.contains(document.activeElement), key = s.ev ? "e" + s.ev : s.said ? "s" + s.said : "calm";
       if (key !== shown) {
         shown = key; btns.textContent = ""; note.className = "note " + (s.ev ? "alert " + s.ev : s.said ? "good" : "calm");
         if (s.ev) {
@@ -50,8 +50,9 @@ window.HOME = (function () {
           if (s.ev === "tv") W.ch.forEach(function (c, i) { btns.append(b(c, { k: "tv", v: i }, "act")); });
           else if (s.ev === "load") W.prog.forEach(function (c, i) { btns.append(b(c, { k: "wash", v: i }, "act")); });
           else btns.append(b(e[2], A, "act"));
-        } else if (s.said) { h.textContent = W.ev[s.said][3]; p.textContent = ""; } else { h.textContent = W.calm; p.textContent = W.calm2; }
+        } else if (s.said) { h.textContent = W.ev[s.said][3]; p.textContent = s.said === "all" ? W.ev.all[1] : ""; } else { h.textContent = W.calm; p.textContent = W.calm2; }
       }
+      if (had && !btns.contains(document.activeElement)) (btns.querySelector("button") || note).focus({ preventScroll: true });
       tiles.forEach(function (t, i) { t.setAttribute("aria-pressed", String(!!s.l[i])); });
       all.textContent = s.l.some(Boolean) ? W.alloff : W.allon;
       put(T.oven, s.oven ? "220 °C" : W.off, s.oven, "o" + s.oven, function () { return s.oven ? [b(W.do.off, { k: "oven" })] : []; });

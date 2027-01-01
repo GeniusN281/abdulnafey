@@ -7,7 +7,7 @@
   var link = null, last = null, alone = null, s = null, got = false, show = HOME.remote(document.querySelector(".rm"), W, function (a) {
     if (alone) { if (HOME.act(s, a)) { if (s.said) setTimeout(next, 8000); if (s.ac) { s.t = 24; s.hot = 0; } show(s); } } else if (link) link.send({ a: a });
   });
-  function next() { if (s.ev) return; var k = ["oven", "tv", "done", "pipe", "heat", "load"]; alone = alone % k.length; HOME.begin(s, k[alone]); alone += 1; show(s); buzz(); }
+  function next() { if (s.ev) return; var k = ["oven", "pipe", "tv", "heat", "load", "done"]; alone = alone % k.length; HOME.begin(s, k[alone]); alone += 1; show(s); buzz(); }
   function buzz() { if (navigator.vibrate) try { navigator.vibrate([90, 60, 90]); } catch (e) {} }
   function solo(t) { if (alone) return; if (link) link.close(); link = null; alone = 1; s = HOME.fresh(); show(s); say(t, "off"); setTimeout(function () { alone = 0; next(); alone = 1; }, 5000); }
   show(HOME.fresh());

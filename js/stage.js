@@ -3,28 +3,30 @@ window.STAGE = function (root, W, calm, start) {
   "use strict";
   var q = function (s) { return root.querySelector(s); }, all = function (s) { return Array.prototype.slice.call(root.querySelectorAll(s)); };
   var G = JSON.parse(q(".geo").textContent), cam = q(".cam"), box = q(".frame"), cv = q(".fx"), cx = cv.getContext("2d"), side = q(".side"), mark = q(".mark");
-  var s = HOME.fresh(), open = false, show = HOME.remote(q(".rm"), W, tap), link = null, phones = {}, timer = null, order = ["oven", "tv", "done", "pipe", "heat", "load", "study"], turn = 0, cool = null, wide = matchMedia("(min-width: 62rem)");
-  function tap(a) { if (HOME.act(s, a)) after(); }
+  var s = HOME.fresh(), open = false, show = HOME.remote(q(".rm"), W, tap), link = null, phones = {}, timer = null, order = ["oven", "pipe", "tv", "heat", "load", "done", "study"], turn = 0, near = true, back = null, seen = true, told = false, cool = null, wide = matchMedia("(min-width: 62rem)");
+  // a tap is always seen: one that solves nothing shows the whole house for a moment, a solved alert is looked at and then left
+  function tap(a) { var was = s.ev; if (!was) s.said = null; if (!HOME.act(s, a)) return; clearTimeout(back); near = !!was && !s.ev; back = setTimeout(function () { near = !!s.ev; look(); }, 3600); after(); }
   function after() {
     if (s.ac && s.hot && !cool) cool = setInterval(function () { s.t -= 1; if (s.t <= 24) { s.t = 24; s.hot = 0; clearInterval(cool); cool = null; } paint(); }, 600);
     if (!s.ac && cool) { clearInterval(cool); cool = null; }
-    if (s.said) plan(9000);
+    if (s.said) plan(7500); else if (!s.ev) plan(6000);
     paint();
   }
   function plan(ms) { clearTimeout(timer); if (!open) return; timer = setTimeout(next, ms); }
   function next() {
-    if (!open) return; if (s.ev) return; if (document.hidden) return plan(4000);
-    var ev = turn < order.length ? order[turn] : order[Math.floor(Math.random() * order.length)]; turn++;
+    if (!open || s.ev) return; if (document.hidden || (!seen && !Object.keys(phones).length)) return plan(3000);
+    if (turn >= order.length) { if (turn === order.length) { turn++; s.said = "all"; near = false; paint(); } return; }
+    var ev = order[turn++]; clearTimeout(back); near = true;
     if ((ev === "done" || ev === "load") && s.wash === "run") ev = "done"; if (ev === "tv" && s.tv >= 0) s.tv = -1; if (ev === "heat") s.ac = 0; if (ev !== "pipe" && !s.water) s.water = 1;
     HOME.begin(s, ev); paint();
   }
   // where the camera looks: the whole house, or the room where something happens
   function look() {
-    var room = !open ? null : s.ev ? HOME.EVENTS[s.ev] : s.said ? HOME.EVENTS[s.said] : null, b = box.getBoundingClientRect(), w = cam.offsetWidth, h = cam.offsetHeight, free = wide.matches && open ? b.width - side.offsetWidth - 40 : b.width, k, x, y;
+    var room = !open || !near ? null : s.ev ? HOME.EVENTS[s.ev] : s.said ? HOME.EVENTS[s.said] : null, b = box.getBoundingClientRect(), w = cam.offsetWidth, h = cam.offsetHeight, free = wide.matches && open ? b.width - side.offsetWidth - 40 : b.width, k, x, y;
     if (room != null) { var r = G.rooms[room]; k = wide.matches ? Math.min(2.1, free / (w * .3)) : 2.7; x = (r[0][0] + r[1][0]) / 2; y = b.height / 2 - k * h * (r[0][1] + r[2][1]) / 200; }
     else if (!wide.matches) { k = open ? 1.22 : 1.12; x = 49.5; y = b.height * (open ? .5 : .47) - k * h * .485; }
-    else if (open) { k = Math.min(free / (w * .78), (b.height - 215) / (h * .84)); x = 49.5; y = 52 - k * h * .04; }          // the whole house, room for the QR code below it
-    else { k = Math.min(.74, .64 * b.height / (h * .84)); x = 49.5; y = b.height * .715 - k * h * .88; }                      // a small house, its name below it
+    else if (open) { k = Math.min(free / (w * .78), (b.height - (b.height < 752 ? 200 : 235)) / (h * .84)); x = 49.5; y = 52 - k * h * .04; }          // the whole house, room for the QR code below it
+    else { var base = Math.min(b.height * .715, b.height - q(".sign").offsetHeight - b.height * .065); k = Math.min(.74, (base - b.height * .075) / (h * .84)); x = 49.5; y = base - k * h * .88; }                      // a small house, its name below it
     cam.style.transform = "translate(" + (free / 2 - k * w * x / 100).toFixed(1) + "px," + y.toFixed(1) + "px) scale(" + k.toFixed(3) + ")";
   }
   function paint() {
@@ -55,7 +57,7 @@ window.STAGE = function (root, W, calm, start) {
 
   function setOpen(v, quiet) {
     open = v; root.classList.toggle("open", v); q(".openit").hidden = v; q(".shut").hidden = !v; side.inert = !v; all(".hit").forEach(function (b) { b.tabIndex = v ? 0 : -1; });
-    if (v) { plan(quiet ? 2500 : 6000); if (!quiet) q(".shut").focus({ preventScroll: true }); pair(); } else { clearTimeout(timer); s = HOME.fresh(); turn = 0; if (link) { link.send({ bye: 1 }); var gone = link; link = null; setTimeout(function () { gone.close(); }, 500); phones = {}; q(".qr").hidden = true; } if (!quiet) q(".openit").focus({ preventScroll: true }); }
+    if (v) { near = true; plan(quiet ? 2500 : 6000); if (!quiet) q(".shut").focus({ preventScroll: true }); pair(); } else { clearTimeout(timer); clearTimeout(back); s = HOME.fresh(); turn = 0; if (slip) slip.remove(); if (link) { link.send({ bye: 1 }); var gone = link; link = null; setTimeout(function () { gone.close(); }, 500); phones = {}; q(".qr").hidden = true; } if (!quiet) q(".openit").focus({ preventScroll: true }); }
     paint();
   }
   // the QR code: made here, new for every opening
@@ -73,6 +75,14 @@ window.STAGE = function (root, W, calm, start) {
   }
   function draw(c, code) { var n = code.getModuleCount(), m = 4, z = Math.max(4, Math.round(c.clientWidth * Math.max(2, devicePixelRatio || 1) / (n + 2 * m))); c.width = c.height = (n + 2 * m) * z; var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#0b2129"; for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (code.isDark(i, j)) g.fillRect((j + m) * z, (i + m) * z, z, z); }
 
+  // whoever scrolls away from the open house has left home with the oven on, and can switch it off from there; once in a visit
+  var slip = null;
+  function leave() {
+    if (!open || told || (s.ev && s.ev !== "oven")) return; told = true; clearTimeout(timer); if (!s.ev) { HOME.begin(s, "oven"); near = true; paint(); }
+    slip = HOME.el("div", "slip"); var h = HOME.el("b", "", W.slip[0]), b = HOME.el("button", "btn lampbtn", W.slip[1]), end = setTimeout(function () { slip.remove(); }, 14000); b.type = "button"; slip.setAttribute("role", "status"); slip.append(h, b); document.body.append(slip);
+    b.addEventListener("click", function () { tap({ k: "oven" }); clearTimeout(end); h.textContent = W.slip[2]; b.remove(); slip.classList.add("done"); setTimeout(function () { slip.remove(); }, 4200); });
+  }
+  if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { var r = e[e.length - 1].intersectionRatio; seen = r > .12; if (!seen) leave(); else if (r > .4 && slip) slip.remove(); }, { threshold: [0, .12, .13, .4, .5] }).observe(root);
   q(".openit").addEventListener("click", function () { setOpen(true); }); q(".shut").addEventListener("click", function () { setOpen(false); }); q(".fronts").addEventListener("click", function () { if (!open) setOpen(true); });
   all(".hit").forEach(function (b, i) { b.addEventListener("click", function () { tap({ k: "lamp", r: i }); }); b.tabIndex = -1; });
   addEventListener("resize", look); wide.addEventListener("change", look); side.inert = true; q(".qr").hidden = true;
