@@ -13,12 +13,15 @@
   function peek() { mini.classList.add("peek"); clearTimeout(rest); rest = setTimeout(function () { mini.classList.remove("peek"); }, 3200); }
   function lit(w) {
     if (tried[w.id]) return; tried[w.id] = 1; var n = Object.keys(tried).length, l = w.dataset.room && mini.querySelector('[data-room="' + w.dataset.room + '"]'); if (l) l.classList.add("on");
-    mini.classList.toggle("ringon", works.filter(function (x) { return !x.dataset.room && tried[x.id]; }).length === ring); mini.querySelector("b").textContent = n + " / " + works.length; if (n === works.length) document.querySelector(".dawn").hidden = false; peek();
+    mini.classList.toggle("ringon", works.filter(function (x) { return !x.dataset.room && tried[x.id]; }).length === ring); mini.querySelector("b").textContent = n + " / " + works.length + " " + W.tried; if (n === works.length) document.querySelector(".dawn").hidden = false; peek();
   }
   works.forEach(function (w) { var b = w.querySelector(".lab"); ["click", "input"].forEach(function (e) { b.addEventListener(e, function (ev) { if (ev.target.closest("button,a,input,svg,.fan,.wave")) lit(w); }); }); var v = w.querySelector("video"); if (v) v.addEventListener("play", function () { lit(w); }); });
   if ("IntersectionObserver" in window) { var on = new IntersectionObserver(function (e) { mini.classList.toggle("here", e[e.length - 1].isIntersecting); }, { rootMargin: "-45% 0px -45% 0px" }); on.observe(document.querySelector(".works")); }
   addEventListener("scroll", function () { if (scrollY < y0 - 6) peek(); y0 = scrollY; }, { passive: true });
   // a welcome for the jury whose form carries this link; only the names written in content.py
   var k = new URLSearchParams(location.search).get("k"), plate = document.querySelector(".plate"); if (k && Object.prototype.hasOwnProperty.call(W.plates, k)) { plate.textContent = W.plates[k]; plate.hidden = false; dispatchEvent(new Event("resize")); }
-  var m = document.getElementById("mail"); m.href = "mailto:" + m.dataset.a + "@" + m.dataset.b; document.querySelector(".addr").textContent = m.dataset.a + "@" + m.dataset.b;
+  // a layer of light comes in whole, never half loaded
+  all("img.light,img.ovenlight,img.tvlight").forEach(function (i) { if (i.complete) return; i.classList.add("late"); ["load", "error"].forEach(function (e) { i.addEventListener(e, function () { i.classList.remove("late"); }, { once: true }); }); });
+  var m = document.getElementById("mail"), copy = document.querySelector(".copy"); m.href = "mailto:" + m.dataset.a + "@" + m.dataset.b; document.querySelector(".addr").textContent = m.dataset.a + "@" + m.dataset.b;
+  if (navigator.clipboard) { copy.hidden = false; copy.addEventListener("click", function () { navigator.clipboard.writeText(m.dataset.a + "@" + m.dataset.b).then(function () { copy.textContent = W.c_copied; setTimeout(function () { copy.textContent = W.c_copy; }, 2600); }); }); }
 })();

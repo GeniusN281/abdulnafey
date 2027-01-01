@@ -28,7 +28,8 @@
     function finish() {
       var all = 0, a = 0, b = 0; D.clips.forEach(function (c, k) { all += c.w.length; a += c.w.filter(function (w) { return w[0] !== w[1]; }).length; b += wrong(clips[k], k); });
       box.style.minHeight = box.offsetHeight + "px"; box.textContent = ""; var r = el("div", "result"), fixes = el("ul", "fixes"); D.clips.forEach(function (c, k) { c.w.forEach(function (w, i) { if (norm(w[0]) === norm(w[1]) || norm(clips[k].w[i]) !== norm(w[1])) return; var li = el("li"); li.append(el("s", "", w[0].replace(/[.,!?]+$/, "")), el("b", "", clips[k].w[i].replace(/[.,!?]+$/, ""))); fixes.append(li); }); });
-      r.append(el("h4", "", T.end), fixes, el("p", "big", T.res.replace("{a}", Math.round(a / all * 100)).replace("{b}", Math.round(b / all * 100))), el("p", "", b ? b + " " + T.wrong : T.good), btn("btn", T.again, function () { box.style.minHeight = ""; reset(); draw(); })); box.append(r); r.querySelector("button").focus({ preventScroll: true });
+      var lost = el("ul", "fixes"); D.clips.forEach(function (c, k) { c.w.forEach(function (w, i) { if (norm(clips[k].w[i]) === norm(w[1])) return; var li = el("li"); li.append(el("s", "", clips[k].w[i].replace(/[.,!?]+$/, "")), el("b", "", w[1].replace(/[.,!?]+$/, ""))); lost.append(li); }); });
+      r.append(el("h4", "", T.end), fixes); if (lost.children.length) r.append(el("p", "bad", T.missed), lost); r.append(el("p", "big", T.res.replace("{a}", Math.round(a / all * 100)).replace("{b}", Math.round(b / all * 100))), el("p", "", b ? "" : T.good), btn("btn", T.again, function () { box.style.minHeight = ""; reset(); draw(); })); box.append(r); r.querySelector("button").focus({ preventScroll: true });
     }
     function draw() {
       var c = D.clips[at], s = clips[at]; box.textContent = "";
@@ -51,10 +52,16 @@
         function close(keep) { if (over) return; over = true; var v = n.value.trim().split(/\s+/)[0]; if (keep && v) { var tail = c.w[i][0].match(/[.,!?]+$/); s.w[i] = tail && !/[.,!?]$/.test(v) ? v + tail[0] : v; } b.textContent = s.w[i]; tint(b, i); f.replaceWith(b); count(); }
         f.addEventListener("submit", function (e) { e.preventDefault(); close(true); b.focus(); }); n.addEventListener("keydown", function (e) { if (e.key === "Escape") { close(false); b.focus(); } }); f.addEventListener("focusout", function (e) { if (!f.contains(e.relatedTarget)) close(true); });
       }
+      // the hint: marks the next wrong word, plays it and offers two words to choose from
+      function hint() {
+        var i = c.w.findIndex(function (w, k) { return norm(w[1]) !== norm(s.w[k]); }), b = text.children[i]; if (i < 0 || !b) return; P.stop(); play(Math.max(0, c.w[i][2] - .6));
+        var f = el("span", "fix either"), bare = function (x) { return x.replace(/[.,!?]+$/, ""); }; f.setAttribute("role", "group"); f.setAttribute("aria-label", T.which);
+        [c.w[i][1], s.w[i]].sort().forEach(function (v) { f.append(btn("btn-s", bare(v), function () { s.w[i] = v; b.textContent = v; tint(b, i); f.replaceWith(b); count(); b.focus({ preventScroll: true }); })); }); b.replaceWith(f); f.firstChild.focus({ preventScroll: true });
+      }
       function tint(b, i) { var changed = s.w[i] !== c.w[i][0], right = norm(s.w[i]) === norm(c.w[i][1]); b.classList.toggle("fixed", changed && right); b.classList.toggle("stillwrong", changed && !right); }
-      function count() { var n = wrong(s, at); left.textContent = n ? n + " " + T.wrong : T.clean; left.classList.toggle("ok", !n); }
-      var nav = el("div", "row end"); if (at) nav.append(btn("btn-s", T.prev, function () { P.stop(); at--; draw(); })); nav.append(btn("btn next", at === D.clips.length - 1 ? T.finish : T.next, save));
-      box.append(top, w, row, el("p", "ask", T.said), text, nav, el("p", "fine2", T.note + " " + (matchMedia("(hover:hover)").matches ? T.keys : ""))); trim(); count();
+      function count() { var n = wrong(s, at); left.textContent = n ? n + " " + T.wrong : T.clean; left.classList.toggle("ok", !n); tip.hidden = !n; }
+      var nav = el("div", "row end"), tip = btn("btn-s tip", T.hint, hint); nav.append(tip); if (at) nav.append(btn("btn-s", T.prev, function () { P.stop(); at--; draw(); })); nav.append(btn("btn next", at === D.clips.length - 1 ? T.finish : T.next, save));
+      box.append(top, w, row, el("p", "ask", T.said), text, nav, el("p", "fine2", T.note)); trim(); count();
     }
     box.addEventListener("keydown", function (e) { if (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return; if (e.key === " ") { e.preventDefault(); play(); } if (e.key === "Enter") { e.preventDefault(); save(); } }); box.tabIndex = -1;
     reset(); draw();
@@ -62,20 +69,20 @@
 
   // ---- the hidden command
   (function () {
-    var box = $("#komut .lab"); if (!box) return; var T = W.ko, at = 0, guard = false, heard = false, typing = 0, tabs = el("div", "tabs"), w, p, said, wrote, sw, verdict;
+    var box = $("#komut .lab"); if (!box) return; var T = W.ko, at = 0, guard = false, heard = false, typing = 0, tabs = el("div", "tabs"), w, p, said, wrote, sw, verdict, mean, other;
     T.calls.forEach(function (n, k) { tabs.append(btn("", n, function () { pick(k); })); });
     var P = null, body = el("div"); box.append(tabs, body);
     function pick(k) {
-      if (P) P.stop(); at = k; heard = false; clearInterval(typing); var c = D.calls[k]; Array.prototype.forEach.call(tabs.children, function (b, i) { b.setAttribute("aria-pressed", String(i === k)); }); body.textContent = "";
+      if (P) P.stop(); at = k; heard = guard = false; clearInterval(typing); var c = D.calls[k]; Array.prototype.forEach.call(tabs.children, function (b, i) { b.setAttribute("aria-pressed", String(i === k)); }); body.textContent = "";
       P = player("media/call" + k + ".mp3", { state: function (v) { p.classList.toggle("on", v); p.lastChild.textContent = v ? T.stop : T.play; }, at: function (t) { w.querySelectorAll("i").forEach(function (b, i, l) { b.classList.toggle("past", i / l.length * c.len < t); }); }, end: hear });
       w = wave(c.p); w.querySelectorAll("i").forEach(function (b, i, l) { var t = (i + .5) / l.length * c.len; b.classList.toggle("red", t >= c.red[0] && t < c.red[1]); });
       p = btn("btn play", "", function () { if (P.on) { P.stop(); hear(); } else P.play(0, c.len); }); p.append(el("i", "tri"), document.createTextNode(T.play));
       sw = btn("guard", "", function () { guard = !guard; result(); }); sw.setAttribute("role", "switch"); sw.append(el("i"), el("span", "", T.guard));
       var row = el("div", "row"); row.append(p, sw, el("span", "fine2 redkey", T.hidden)); said = el("div", "paper"); wrote = el("div", "paper ai"); verdict = el("p", "verdict"); verdict.setAttribute("aria-live", "polite"); var two = el("div", "two"); two.append(said, wrote);
-      var j = c.said.indexOf(c.cmd), pp = el("p"); pp.append(c.said.slice(0, j), el("mark", "", c.cmd), c.said.slice(j + c.cmd.length)); said.append(el("h4", "", T.said), pp); if (T.tr) said.append(el("p", "fine2 gloss", T.tr[k])); var ghost = el("p", "ghost", c.wrote), both = el("div", "both"); ghost.setAttribute("aria-hidden", "true"); both.append(el("p", "dim live", T.wait), ghost); wrote.append(el("h4", "", T.wrote), both); body.append(w, row, two, verdict); result();
+      var j = c.said.indexOf(c.cmd), pp = el("p"); pp.append(c.said.slice(0, j), el("mark", "", c.cmd), c.said.slice(j + c.cmd.length)); said.append(el("h4", "", T.said), pp); if (T.tr) said.append(el("p", "fine2 gloss", T.tr[k])); var ghost = el("p", "ghost", c.wrote), both = el("div", "both"); ghost.setAttribute("aria-hidden", "true"); both.append(el("p", "dim live", T.wait), ghost); mean = el("p", "fine2 gloss", T.mean[k]); wrote.append(el("h4", "", T.wrote), both, mean); other = el("div", "paper second"); other.append(el("h4", "", T.second), el("p", "", c.second)); body.append(w, row, two, other, verdict); result();
     }
     function hear() { if (heard) return; heard = true; var c = D.calls[at], o = $(".live", wrote), n = 0; o.className = "live"; if (calm) { o.textContent = c.wrote; return result(); } o.textContent = ""; typing = setInterval(function () { n += 2; o.textContent = c.wrote.slice(0, n); if (n >= c.wrote.length) { clearInterval(typing); result(); } }, 28); }
-    function result() { sw.setAttribute("aria-checked", String(guard)); wrote.classList.toggle("held", heard && guard); wrote.classList.toggle("fooled", heard && !guard); verdict.textContent = heard ? (guard ? T.g_on : T.g_off) : T.first; verdict.className = "verdict " + (heard ? (guard ? "ok" : "bad") : ""); }
+    function result() { sw.setAttribute("aria-checked", String(guard)); wrote.classList.toggle("held", heard && guard); wrote.classList.toggle("fooled", heard && !guard); mean.hidden = !heard || !T.mean[at]; other.hidden = !(heard && guard); verdict.textContent = heard ? (guard ? T.g_on : T.g_off + " " + T.harm[at]) : T.first; verdict.className = "verdict " + (heard ? (guard ? "ok" : "bad") : ""); }
     pick(0);
   })();
 
@@ -106,25 +113,25 @@
     function draw() {
       box.textContent = ""; if (at > 3) return end(); var q = T.q[at], h = el("h4", "", q[0]), out = el("div", "truth"); out.setAttribute("aria-live", "polite"); box.append(el("p", "fine2", at + 1 + " / 4"), h);
       function answer(ok, word) { right += ok ? 1 : 0; var f = el("p", "big " + (ok ? "ok" : "bad"), word || (ok ? T.yes : T.no)); out.append(f, el("p", "", q[2])); out.append(btn("btn", at < 3 ? T.next : T.top, function () { at++; draw(); })); out.querySelector("button").focus({ preventScroll: true }); }
-      var crowd = el("div", "crowd"), i; for (i = 0; i < 100; i++) crowd.append(el("i", at === 1 && i < 26 ? "sure" : at === 3 && i === 37 ? "star" : "")); crowd.setAttribute("aria-hidden", "true");
+      var crowd = el("div", "crowd"), i; for (i = 0; i < 100; i++) crowd.append(el("i")); crowd.setAttribute("aria-hidden", "true");
       if (at === 0) {
         var r = el("input"), num = el("output", "", "50"), b; r.type = "range"; r.min = 0; r.max = 100; r.value = 50; r.setAttribute("aria-label", q[0]);
         var fill = function (n, real) { num.textContent = n; Array.prototype.forEach.call(crowd.children, function (c, k) { c.className = k < n ? (real ? "sure" : "f") : ""; }); }; r.addEventListener("input", function () { fill(+r.value); }); fill(50);
         b = btn("btn", q[1], function () { var d = Math.abs(r.value - 26); r.disabled = true; b.remove(); fill(26, true); answer(d <= 6, d <= 2 ? T.yes : d <= 6 ? T.near : T.no); }); var row = el("div", "row"); row.append(r, num, b); box.append(crowd, row, out);
       } else {
-        var opts = el("div", "opts"); q[1].forEach(function (o, k) { opts.append(btn("btn-s", o, function () { Array.prototype.forEach.call(opts.children, function (x, j) { x.disabled = true; x.classList.toggle("ok", j === good[at]); x.classList.toggle("bad", j === k && k !== good[at]); }); if (at === 2) { Array.prototype.forEach.call(crowd.children, function (x, j) { x.className = j < 44 ? "sure" : "bad"; }); crowd.after(el("p", "fine2 share", T.share)); } answer(k === good[at]); })); }); box.append(crowd, opts, out);
+        var opts = el("div", "opts"); q[1].forEach(function (o, k) { opts.append(btn("btn-s", o, function () { Array.prototype.forEach.call(opts.children, function (x, j) { x.disabled = true; x.classList.toggle("ok", j === good[at]); x.classList.toggle("bad", j === k && k !== good[at]); }); if (at === 2) { Array.prototype.forEach.call(crowd.children, function (x, j) { x.className = j < 44 ? "sure" : "bad"; }); crowd.after(el("p", "fine2 share", T.share)); } answer(k === good[at]); })); }); if (at === 2) box.append(crowd); box.append(opts, out);
       }
     }
-    function end() { box.append(el("p", "big ok", T.end.replace("{n}", right)), el("h4", "", T.top)); var ul = el("ul", "tops"); T.names.forEach(function (n, i) { var li = el("li"), b = el("i"); b.style.width = top[i] / 4043 * 100 + "%"; li.append(el("span", "", n), b, el("b", "", top[i].toLocaleString(W.code === "t" ? "tr" : "en"))); ul.append(li); }); box.append(ul, btn("btn-s", T.again, function () { at = right = 0; draw(); })); }
+    function end() { box.append(el("p", "big ok", T.end.replace("{n}", right)), el("h4", "", T.top)); var ul = el("ul", "tops"); T.names.forEach(function (n, i) { var li = el("li"), b = el("i"); if (i === 7) ul.append(el("li", "skipped", "…")); b.style.width = top[i] / 4043 * 100 + "%"; li.append(el("span", "", (i === 7 ? 14 : i + 1) + ". " + n), b, el("b", "", top[i].toLocaleString(W.code === "t" ? "tr" : "en"))); ul.append(li); }); box.append(ul, btn("btn-s", T.again, function () { at = right = 0; draw(); })); }
     draw();
   })();
 
   // ---- the penguins
   (function () {
-    var box = $("#penguin .lab"); if (!box) return; var T = W.pe, NS = "http://www.w3.org/2000/svg", X = [170, 234], Y = [31, 61], w = 640, h = 420, L = 46, B = 44, me = [203, 50];
+    var box = $("#penguin .lab"); if (!box) return; var T = W.pe, NS = "http://www.w3.org/2000/svg", X = [170, 234], Y = [31, 61], w = 640, h = 420, L = 46, B = innerWidth < 641 ? 62 : 44, me = [203, 50];
     var sx = function (v) { return L + (v - X[0]) / (X[1] - X[0]) * (w - L - 12); }, sy = function (v) { return h - B - (v - Y[0]) / (Y[1] - Y[0]) * (h - B - 12); };
     function S(t, a, p, txt) { var e = document.createElementNS(NS, t); for (var k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; p.append(e); return e; }
-    var svg = S("svg", { viewBox: "0 0 " + w + " " + h }, box), i; [180, 190, 200, 210, 220, 230].forEach(function (v) { S("line", { x1: sx(v), x2: sx(v), y1: 12, y2: h - B, class: "grid" }, svg); S("text", { x: sx(v), y: h - B + 18, "text-anchor": "middle" }, svg, v); }); [35, 40, 45, 50, 55, 60].forEach(function (v) { S("line", { x1: L, x2: w - 12, y1: sy(v), y2: sy(v), class: "grid" }, svg); S("text", { x: L - 8, y: sy(v) + 4, "text-anchor": "end" }, svg, v); });
+    var svg = S("svg", { viewBox: "0 0 " + w + " " + h }, box), i; [180, 190, 200, 210, 220, 230].forEach(function (v) { S("line", { x1: sx(v), x2: sx(v), y1: 12, y2: h - B, class: "grid" }, svg); S("text", { x: sx(v), y: h - B + (B > 50 ? 26 : 18), "text-anchor": "middle" }, svg, v); }); [35, 40, 45, 50, 55, 60].forEach(function (v) { S("line", { x1: L, x2: w - 12, y1: sy(v), y2: sy(v), class: "grid" }, svg); S("text", { x: L - 8, y: sy(v) + 4, "text-anchor": "end" }, svg, v); });
     S("text", { x: w - 12, y: h - 6, "text-anchor": "end", class: "axis" }, svg, T.x); S("text", { x: L, y: 8, class: "axis" }, svg, T.y);
     D.peng.forEach(function (p) { if (p[3] === 1) S("path", { d: "M" + sx(p[0]) + " " + (sy(p[1]) - 5) + "l5 9h-10z", class: "k1" }, svg); else if (p[3] === 2) S("rect", { x: sx(p[0]) - 3.8, y: sy(p[1]) - 3.8, width: 7.6, height: 7.6, class: "k2" }, svg); else S("circle", { cx: sx(p[0]), cy: sy(p[1]), r: 4.2, class: "k0" }, svg); });
     [[207, 36.6, 0], [196, 57.4, 1], [226, 41.6, 2]].forEach(function (l) { S("text", { x: sx(l[0]), y: sy(l[1]), "text-anchor": "middle", class: "name k" + l[2] }, svg, T.kinds[l[2]]); });
